@@ -40,6 +40,8 @@
 #include <linux/of_device.h>
 #include <linux/netdevice.h>
 #include <linux/debugfs.h>
+#include <linux/gpio.h>
+#include <linux/of_gpio.h>
 
 #include "NXP_SJA1105P_clockGenerationUnit.h"
 #include "NXP_SJA1105P_auxiliaryConfigurationUnit.h"
@@ -90,6 +92,7 @@ struct sja1105p_context_data *sja1105p_context_arr[SJA1105P_N_SWITCHES];
 #define NUM_DT_ENTRIES 1
 static const struct of_device_id sja1105p_dt_ids[] = {
 	{  .compatible = "nxp,sja1105p-switch",  .data = (const void*)0 },   /* SJA1105P */
+	{  .compatible = "qcom,nxp,sja1105p-switch",  .data = (const void*)0 },   /* SJA1105P */
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, sja1105p_dt_ids);
@@ -465,7 +468,7 @@ static int sja1105p_init_dt(struct sja1105p_context_data *switch_ctx)
 	u32 val;
 	struct device_node * port_node;
 	int i;
-	const char *firmware_name;
+	const char *firmware_name = NULL;
 
 	if (!np) {
 		if (verbosity) dev_info(&switch_ctx->spi_dev->dev, "No OF node\n");
@@ -476,8 +479,22 @@ static int sja1105p_init_dt(struct sja1105p_context_data *switch_ctx)
 		if (verbosity > 0) dev_info(&switch_ctx->spi_dev->dev, "Firmware name \"%s\" found\n", firmware_name);
 		snprintf(switch_ctx->fw_name, 63, firmware_name);
 	} else {
-		if (verbosity > 0) dev_info(&switch_ctx->spi_dev->dev, "No firmware_name property was found\n");
-		switch_ctx->fw_name[0] = '\0';
+		if (!of_property_read_u32(np, "switch-speed", &val)) {
+			dev_info(&switch_ctx->spi_dev->dev, "switch-speed=%d\n", val);
+			if(val == 1000)
+				firmware_name = "sja1105p_1Gbps_cfg.bin";
+			else if(val == 100)
+				firmware_name = "sja1105p_100Mbps_cfg.bin";
+		}
+
+		if(firmware_name != NULL) {
+			snprintf(switch_ctx->fw_name, 63, firmware_name);
+			if (verbosity > 1) dev_info(&switch_ctx->spi_dev->dev,"Firmware name \"%s\" \n",switch_ctx->fw_name);
+		} else {
+			switch_ctx->fw_name[0] = '\0';
+			dev_info(&switch_ctx->spi_dev->dev, "No firmware_name property was found\n");
+			goto err_dt;
+		}
 	}
 
 	switch_ctx->pdata.host_port_id = SJA1105P_PORT_NB;
@@ -650,13 +667,27 @@ int sja1105p_probe_final(struct sja1105p_context_data *switch_ctx)
 	return 0;
 }
 
+static void sja1105_hw_reset(struct gpio_desc *gpio, unsigned int pulse_len,
+			     unsigned int startup_delay)
+{
+	gpiod_set_value(gpio, 1);
+	/* Wait for minimum reset pulse length */
+	msleep(pulse_len);
+	gpiod_set_value(gpio, 0);
+
+	/* Wait until chip is ready after reset */
+	msleep(startup_delay);
+	gpiod_set_value(gpio, 1);
+}
+
 static int sja1105p_probe(struct spi_device *spi)
 {
 	struct sja1105p_context_data *switch_ctx;
-	int err;
+	int err = 0;
 	const struct of_device_id *match;
 	const struct firmware *sja1105p_firmware;
 	int fw_idx;
+	int reset_gpio = 0;
 
 	dev_info(&spi->dev, "Loading SJA1105P SPI driver\n");
 
@@ -664,6 +695,28 @@ static int sja1105p_probe(struct spi_device *spi)
 	if (!switch_ctx) {
 		dev_err(&spi->dev, "Memory allocation for sja1105p_context_data failed\n");
 		return -ENOMEM;
+	}
+	memset(switch_ctx, 0, sizeof(struct sja1105p_context_data));
+
+	if (verbosity > 1)
+		dev_info(&spi->dev,"spi->mode=%u, spi->chip_select=%u, spi->max_speed_hz=%u\n",
+				spi->mode, spi->chip_select, spi->max_speed_hz);
+
+	/* Configure the optional reset pin and bring up switch */
+	reset_gpio = of_get_named_gpio(spi->dev.of_node, "qcom,reset-gpio", 0);
+
+	if(gpio_is_valid(reset_gpio)){
+		switch_ctx->reset_gpio_desc = gpio_to_desc((unsigned int)reset_gpio);
+
+		if ((!switch_ctx->reset_gpio_desc)&&(IS_ERR(switch_ctx->reset_gpio_desc)))
+			dev_err(&spi->dev, " gpio_to_desc failed for %d, ignoring\n", reset_gpio);
+		else {
+			sja1105_hw_reset(switch_ctx->reset_gpio_desc, 1, 1);
+			if (verbosity > 0) dev_info(&spi->dev,"SJA1105Q brought out of reset\n");
+		}
+	}
+	else {
+		dev_err(&spi->dev, "%d reset-gpio not defined, ignoring\n", reset_gpio);
 	}
 
 	read_lock(&rwlock);
@@ -674,11 +727,7 @@ static int sja1105p_probe(struct spi_device *spi)
 	sja1105p_context_arr[switch_ctx->device_select] = switch_ctx;
 
 	switch_ctx->spi_dev = spi;
-	/* SCLK held low between frames Data latched on second clock edge
-	i.e: CPOL=0-CPHA=1 alias MODE 1*/
-	spi->mode = SPI_MODE_1;
 	spi->bits_per_word = SPI_BITS_PER_WORD;
-	spi->max_speed_hz = max_hz;
 
 	if (verbosity > 1) dev_info(&spi->dev, "SJA1105P SPI Clock set to %dHz, bits per word set to %d\n", max_hz, SPI_BITS_PER_WORD);
 

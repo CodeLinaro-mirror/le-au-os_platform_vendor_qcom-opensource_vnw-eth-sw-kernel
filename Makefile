@@ -19,11 +19,6 @@ ifeq ($(MYPLATFORM), imx)
 	SPI_BPW ?= 32
 	SPI_BPW_MSG ?= "(t.len << 3)"
 	NR_CFG_BLOCKS ?= 6
-
-	MYTOOLCHAIN=arm-linux-gnueabi-
-	MYARCHITECTURE=arm
-	MYCOMPILER=arm-linux-gnueabi-gcc-4.7
-	KERNELDIR ?= $(KERNELDIR_IMX)
 else ifeq ($(MYPLATFORM), evb)
 	#evb
 	NUMBER_SWITCHES ?= 2
@@ -32,34 +27,28 @@ else ifeq ($(MYPLATFORM), evb)
 	SPI_BPW ?= 16
 	SPI_BPW_MSG ?= 16
 	NR_CFG_BLOCKS ?= 1
-
-	MYTOOLCHAIN=aarch64-linux-gnu-
-	MYARCHITECTURE=arm64
-	MYCOMPILER=aarch64-linux-gnu-gcc
-	KERNELDIR ?= $(KERNELDIR_EVB)
 else ifeq ($(MYPLATFORM), bbmini)
 	#bbmini
-	NUMBER_SWITCHES ?= 3
+	NUMBER_SWITCHES ?= 1
 	SPI_FREQ ?= 12000000
 	SPI_SWAP ?= 1
 	SPI_BPW ?= 16
 	SPI_BPW_MSG ?= 16
 	NR_CFG_BLOCKS ?= 1
-
-	MYTOOLCHAIN=aarch64-linux-gnu-
-	MYARCHITECTURE=arm64
-	MYCOMPILER=aarch64-linux-gnu-gcc
-	KERNELDIR ?= $(KERNELDIR_BBX)
 else
 	$(error Unsupported platform specified!)
 endif
 
+KERNEL_SRC ?= /lib/modules/$(shell uname -r)/build
+
 all:
-	$(MAKE) ARCH=$(MYARCHITECTURE) CROSS_COMPILE=$(MYTOOLCHAIN) CC=$(MYCOMPILER) -C $(KERNELDIR) M=`pwd` modules
+	$(MAKE) -C $(KERNEL_SRC) M=$(shell pwd) modules $(KBUILD_OPTIONS)
+
+modules_install:
+	$(MAKE) -C $(KERNEL_SRC) M=$(shell pwd) modules_install
 
 clean:
-	$(MAKE) ARCH=$(MYARCHITECTURE) CROSS_COMPILE=$(MYTOOLCHAIN) CC=$(MYCOMPILER) -C $(KERNELDIR) M=`pwd` $@
-
+	$(MAKE) -C $(KERNEL_SRC) M=$(PWD) clean
 
 obj-m += sja1105pqrs.o
 

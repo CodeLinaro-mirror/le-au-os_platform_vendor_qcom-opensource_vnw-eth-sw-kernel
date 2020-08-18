@@ -30,6 +30,7 @@
 #ifndef _SJA1105P_SPI_H__
 #define _SJA1105P_SPI_H__
 
+#include <linux/gpio/consumer.h>
 #include "NXP_SJA1105P_auxiliaryConfigurationUnit.h"
 #include "sja1105p_cfg_file.h"
 
@@ -61,6 +62,7 @@ struct sja1105p_context_data {
 	struct device_node	*of_node;        /**< Open Firmware node describing device */
 	int device_select;			/**< The switch ID */
 
+	struct gpio_desc *reset_gpio_desc;
 	char fw_name[64];               /**< Constructed filename depends on number of SJA1105
 				     chips in configuration and their revision MRA1 or MRA2 */
 	int sja1105p_chip_revision;
