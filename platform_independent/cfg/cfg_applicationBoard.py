@@ -76,7 +76,7 @@ SPEED_1GBPS = 1
 SPEED_100MBPS = 2
 SPEED_10MBPS = 3
 
-speed = [SPEED_1GBPS, SPEED_100MBPS, SPEED_100MBPS, SPEED_100MBPS, SPEED_100MBPS]
+speed = [SPEED_1GBPS, SPEED_1GBPS, SPEED_1GBPS, SPEED_1GBPS, SPEED_1GBPS]
 speed_Mbps = [10 ** (4 - x) for x in speed]
 
 default_vlan = 0xFFF  # Default VLAN ID on all ports for untagged frames
@@ -386,11 +386,11 @@ MAC_MODE = 0
 
 mii_mode_parameters.append({
     "xMII_MODE[0]": RGMII,
-    "PHY_MAC[0]": 0,  # not applicable for RGMII,
+    "PHY_MAC[0]": PHY_MODE,  # not applicable for RGMII,
     "xMII_MODE[1]": MII,
     "PHY_MAC[1]": MAC_MODE,
-    "xMII_MODE[2]": MII,
-    "PHY_MAC[2]": MAC_MODE,
+    "xMII_MODE[2]": RGMII,
+    "PHY_MAC[2]": PHY_MODE,
     "xMII_MODE[3]": RMII,
     "PHY_MAC[3]": MAC_MODE,
     "xMII_MODE[4]": RMII,
