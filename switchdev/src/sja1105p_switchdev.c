@@ -43,7 +43,7 @@
  ******************************************************************************/
 #define PRODUCT_NAME "SJA1105P"
 #define PORT_NAME_LEN 22U
-#define ARL_TABLE_SIZE 1024U
+#define ARL_TABLE_SIZE 30U
 #define DTS_NAME_LEN 8U
 
 /* Linux version dependent macros */
@@ -367,6 +367,10 @@ static int nxp_port_fdb_dump(struct sk_buff *skb, struct netlink_callback *cb,
 			     "%s called (%d)! idx [%d], arg is [%ld]%s\n",
 			     __func__, nxp_port->port_num, FDB_IDX, cb->args[0],
 			     ((FDB_IDX < cb->args[0]) ? " (skipping)" : ""));
+
+	if((nxp_port->port_num != 0) && (nxp_port->port_num != 2)) {
+		return 0;
+	}
 
 	for (index = 0; index < ARL_TABLE_SIZE; index++) {
 		SJA1105P_addressResolutionTableEntry_t entry = {0};
