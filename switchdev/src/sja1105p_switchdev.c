@@ -1242,6 +1242,19 @@ int do_pm_request(struct port_desc *p_desc, int unused, int pm_req)
 	nxp_port_data_t *nxp_port;
 	struct phy_device *phydev;
 
+	if (!p_desc->netdev){
+		goto out;
+	}
+
+	nxp_port = netdev_priv(p_desc->netdev);
+
+	if(pm_req == PM_DO_SUSPEND){
+		cancel_delayed_work_sync(&nxp_port->stats_work);
+	}
+	else if(pm_req == PM_DO_RESUME){
+		schedule_delayed_work(&nxp_port->stats_work, HZ);
+	}
+
 	/* non-phy ports need a special treatment on resume:
 	 * since there is no phy, a link change will not be detected
 	 * automatically (which would result in a reset of the clock delays) and
@@ -1253,10 +1266,8 @@ int do_pm_request(struct port_desc *p_desc, int unused, int pm_req)
 		goto out;
 	}
 
-	if (!p_desc->netdev || !p_desc->netdev->phydev)
+	if (!p_desc->netdev->phydev)
 		goto out;
-
-	nxp_port = netdev_priv(p_desc->netdev);
 	phydev = p_desc->netdev->phydev;
 
 	if (verbosity > 0)
